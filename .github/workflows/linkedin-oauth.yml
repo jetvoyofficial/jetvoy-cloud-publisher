@@ -1,0 +1,39 @@
+name: LinkedIn OAuth preflight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Inspect token without publishing
+        env:
+          CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.parse, urllib.error, time
+          keys = ("CLIENT_ID", "CLIENT_SECRET", "ACCESS_TOKEN")
+          if any(not os.environ.get(k) for k in keys):
+              raise SystemExit("Required secret missing.")
+          data = urllib.parse.urlencode(dict(client_id=os.environ[keys[0]], client_secret=os.environ[keys[1]], token=os.environ[keys[2]])).encode()
+          try:
+              req = urllib.request.Request("https://www.linkedin.com/oauth/v2/introspectToken", data=data, headers={"Content-Type":"application/x-www-form-urlencoded"})
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  result = json.load(response)
+          except urllib.error.HTTPError as exc:
+              raise SystemExit(f"Token inspection failed: HTTP {exc.code}") from None
+          except Exception:
+              raise SystemExit("Token inspection failed.") from None
+          if result.get("active") is not True:
+              raise SystemExit("Token inactive.")
+          if "w_member_social" not in str(result.get("scope","")).replace(","," ").split():
+              raise SystemExit("Publishing scope missing.")
+          expiry = result.get("expires_at")
+          if not isinstance(expiry, (int,float)) or expiry < time.time()+7*86400:
+              raise SystemExit("Expiry unknown or within seven days.")
+          print("OAuth preflight passed. No post submitted.")
+          PY
