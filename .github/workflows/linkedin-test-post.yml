@@ -12,10 +12,22 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: inputs.confirm == 'PUBLISH' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Validate publication authorization
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ "$CONFIRM" != PUBLISH ]; then
+            echo 'Enter PUBLISH exactly in a new manual run.'
+            exit 1
+          fi
+          if [ "$ATTEMPT" != 1 ]; then
+            echo 'Retry blocked to prevent duplicate publication. Check LinkedIn before starting a new run.'
+            exit 1
+          fi
       - name: Verify identity and publish once
         env:
           TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
