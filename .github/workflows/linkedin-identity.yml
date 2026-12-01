@@ -1,0 +1,49 @@
+name: LinkedIn identity audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/linkedin-identity.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Inspect scopes and identity
+        env:
+          TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+          CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.parse,urllib.error
+          if not all(os.environ.get(k) for k in ("TOKEN","CLIENT_ID","CLIENT_SECRET")):
+              raise SystemExit("Missing secret")
+          data=urllib.parse.urlencode(dict(token=os.environ["TOKEN"],client_id=os.environ["CLIENT_ID"],client_secret=os.environ["CLIENT_SECRET"])).encode()
+          try:
+              with urllib.request.urlopen(urllib.request.Request("https://www.linkedin.com/oauth/v2/introspectToken",data=data),timeout=20) as r:
+                  info=json.load(r)
+          except urllib.error.HTTPError as e:
+              raise SystemExit(f"Introspection HTTP {e.code}") from None
+          except Exception:
+              raise SystemExit("Introspection transport error") from None
+          scopes=set(str(info.get("scope","")).replace(","," ").split())
+          required={"openid","profile","w_member_social"}
+          for s in sorted(required):
+              print(s+": "+("present" if s in scopes else "missing"))
+          if info.get("active") is not True:
+              raise SystemExit("Inactive token")
+          try:
+              req=urllib.request.Request("https://api.linkedin.com/v2/userinfo",headers={"Authorization":"Bearer "+os.environ["TOKEN"]})
+              with urllib.request.urlopen(req,timeout=20) as r:
+                  identity=json.load(r)
+          except urllib.error.HTTPError as e:
+              raise SystemExit(f"Userinfo HTTP {e.code}") from None
+          except Exception:
+              raise SystemExit("Userinfo transport error") from None
+          if not identity.get("sub") or not required.issubset(scopes):
+              raise SystemExit("Identity or required scopes missing")
+          print("Identity and required scopes verified; no publication attempted.")
+          PY
