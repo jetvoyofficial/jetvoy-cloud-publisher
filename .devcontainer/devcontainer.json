@@ -1,0 +1,28 @@
+{
+  "name": "JetVoy browser setup",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "hostRequirements": {
+    "cpus": 2
+  },
+  "postCreateCommand": "python -m pip install playwright==1.51.0 && python -m playwright install --with-deps chromium",
+  "features": {
+    "ghcr.io/devcontainers/features/desktop-lite:1": {
+      "password": "",
+      "webPort": "6080",
+      "vncPort": "5901"
+    }
+  },
+  "forwardPorts": [
+    6080
+  ],
+  "portsAttributes": {
+    "5901": {
+      "onAutoForward": "ignore"
+    },
+    "6080": {
+      "label": "Private browser desktop",
+      "onAutoForward": "silent",
+      "visibility": "private"
+    }
+  }
+}
