@@ -20,7 +20,7 @@ jobs:
       - run: |
           python -m pip install playwright==1.51.0
           python -m playwright install chromium
-      - name: Inspect public scheduler entry point
+      - name: Inspect official Adobe Express application entry point
         run: |
           python - <<'PY'
           from playwright.sync_api import sync_playwright
@@ -28,11 +28,11 @@ jobs:
           with sync_playwright() as p:
               browser = p.chromium.launch(headless=True)
               page = browser.new_page()
-              response = page.goto('https://www.adobe.com/express/feature/content-scheduler', wait_until='domcontentloaded', timeout=45000)
+              response = page.goto('https://express.adobe.com/', wait_until='domcontentloaded', timeout=45000)
               print('HTTP status:', response.status if response else 'unknown')
               print('Final host:', urlsplit(page.url).hostname)
               print('Page title:', page.title())
               assert response and response.status < 400
-              print('Public scheduler entry reachable; authenticated scheduler access NOT tested.')
+              print('Application entry reachable; authenticated scheduler access NOT tested.')
               browser.close()
           PY
