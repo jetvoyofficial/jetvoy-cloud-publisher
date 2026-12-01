@@ -1,0 +1,46 @@
+name: Cloud browser proof of concept
+on:
+  push:
+    paths:
+      - '.github/workflows/cloud-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cloud-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install chromium
+      - name: Read-only browser test
+        run: |
+          python - <<'PY'
+          import json
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright
+          with open('queue/probe.json') as f:
+              item = json.load(f)
+          assert item['publish'] is False and item['mode'] == 'dry-run'
+          assert item['target'] == 'https://express.adobe.com/'
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              page = browser.new_page()
+              response = page.goto(item['target'], wait_until='domcontentloaded', timeout=45000)
+              assert response is not None
+              print('HTTP status:', response.status)
+              print('Final host:', urlsplit(page.url).hostname)
+              print('Page title:', page.title())
+              assert response.status < 400, 'Adobe endpoint returned an error'
+              browser.close()
+          print('Read-only probe complete; no login, scheduling or publication attempted.')
+          PY
