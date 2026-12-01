@@ -1,6 +1,10 @@
 name: LinkedIn OAuth preflight
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/linkedin-oauth.yml'
 permissions:
   contents: read
 jobs:
