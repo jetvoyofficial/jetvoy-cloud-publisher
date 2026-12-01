@@ -1,0 +1,45 @@
+name: LinkedIn single test publication
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type PUBLISH to submit one public founder post'
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: linkedin-single-test
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: inputs.confirm == 'PUBLISH' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify identity and publish once
+        env:
+          TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error
+          token = os.environ.get("TOKEN")
+          if not token:
+              raise SystemExit("Missing token")
+          def request(url, payload=None):
+              headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json", "X-Restli-Protocol-Version": "2.0.0"}
+              try:
+                  return urllib.request.urlopen(urllib.request.Request(url, data=payload, headers=headers), timeout=30)
+              except urllib.error.HTTPError as e:
+                  raise SystemExit(f"LinkedIn HTTP {e.code}; do not retry blindly") from None
+              except Exception:
+                  raise SystemExit("Transport failure; check LinkedIn before retrying") from None
+          with request("https://api.linkedin.com/v2/userinfo") as response:
+              identity = json.load(response)
+          if not identity.get("sub"):
+              raise SystemExit("Member identity missing")
+          payload = {"author":"urn:li:person:"+identity["sub"],"lifecycleState":"PUBLISHED","specificContent":{"com.linkedin.ugc.ShareContent":{"shareCommentary":{"text":"The real luxury in executive travel is not simply access. It is having every detail aligned, from the first departure to the final destination. At JetVoy, we bring private travel and ground coordination together around the needs of each journey. Explore a more considered approach to travel at https://jetvoy.com."},"shareMediaCategory":"NONE"}},"visibility":{"com.linkedin.ugc.MemberNetworkVisibility":"PUBLIC"}}
+          with request("https://api.linkedin.com/v2/ugcPosts", json.dumps(payload).encode()) as response:
+              if response.status != 201:
+                  raise SystemExit("Unexpected publication status; verify manually")
+              print("LinkedIn accepted publication:", response.headers.get("X-RestLi-Id", "ID not returned"))
+          PY
