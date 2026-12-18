@@ -1,0 +1,21 @@
+name: Buffer queue pilot (fixtures only)
+on:
+  push:
+    branches:
+      - pilot/buffer-readonly
+    paths:
+      - .github/workflows/buffer-pilot-test.yml
+      - buffer-pilot/**
+permissions:
+  contents: read
+jobs:
+  buffer-pilot-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Fetch pilot source without storing a GitHub token
+        run: |
+          git clone --quiet --filter=blob:none --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git checkout --quiet --detach "${GITHUB_SHA}"
+      - name: Test dry-run and mocked Buffer reads
+        run: node --test buffer-pilot/pilot.test.mjs
